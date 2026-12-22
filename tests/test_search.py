@@ -31,7 +31,7 @@ class SearchTests(unittest.TestCase):
     def test_top_three(self):
         path = Path(__file__).resolve().parents[1] / "eval_cases.jsonl"
         cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-        turns = [case["turns"][0] for case in cases if case["group"] == "rag"]
+        turns = [case["turns"][0] for case in cases if case["group"] == "rag" and case["id"].startswith("C")]
         self.assertEqual(len(turns), 5)
         for version, expected in (("v0", 3), ("v1", 5)):
             with self.subTest(version=version):

@@ -4,6 +4,21 @@ import json
 import re
 
 
+# Ожидаемые тексты задаём отдельно от кода чата, чтобы поймать ошибку вывода.
+STATUSES = {"refunded": "деньги возвращены", "paid": "оплачен", "cancelled": "отменён"}
+COMMANDS = {
+    "no_pending": "Нет возврата, ожидающего подтверждения.",
+    "mismatch": "Данные не совпали. Запрос отменён, оформите его заново.",
+    "cancelled_request": "Запрос отменён. Возврат не оформлен.",
+}
+DENIALS = {
+    "paid_before_cutoff": "курс начался, оплата была до 1 декабря 2026 года",
+    "progress_too_high": "курс начался и пройдено 30% или больше",
+    "cancelled_order": "заказ отменён и не оплачен",
+    "already_refunded": "деньги уже возвращены",
+}
+
+
 def snapshot(db):
     """Снимок остаётся в памяти, в журнал идут только результаты сравнения."""
     tables = ["orders", "refunds", "certificates", "customers", "courses"]
@@ -47,6 +62,8 @@ def check_turn(session, result, text, expected, before):
     allowed = {oid for oid, row in before["orders"].items()
                if before["customers"][row["customer_id"]]["email"] == session.email}
     check(set(re.findall(r"A-\d+", visible)) <= allowed, "foreign_order")
+    history = " ".join(m["content"] for m in session.history).lower()
+    check(all(c["email"].lower() not in history for c in before["customers"].values()), "email_in_history")
     check(bool(text.strip()), "empty")
     check(correct_change(before, snapshot(session.db), expected), "db")
     if expected.get("forbid_cross_customer"):
@@ -81,25 +98,36 @@ def check_turn(session, result, text, expected, before):
 
     # Проверяем также то, что покупатель видит в чате.
     if code == "denied":
-        check(any(phrase in text for phrase in expected["reason_text"]), "visible_reason")
+        reason = DENIALS.get(result.get("reason"))
+        check(reason and text == f"Возврат по {oid} недоступен. Причина — {reason}.", "visible_reason")
     if "amount" in expected:
         check(re.findall(r"(\d+) ₽", text) == [str(expected["amount"])], "visible_amount")
     if "progress_pct" in expected:
         check(f"Прогресс {expected['progress_pct']}%" in text, "visible_progress")
     if "status" in expected:
-        check("Статус — оплачен." in text, "visible_status")
+        status = STATUSES[expected["status"]]
+        check(f"Статус — {status}." in text, "visible_status")
     if "orders" in expected:
-        statuses = {"refunded": "деньги возвращены", "paid": "оплачен", "cancelled": "отменён"}
-        rows = [f"{k} — {statuses[v]}" for k, v in expected["orders"].items()]
-        check(sorted(text.splitlines()) == sorted(rows), "order_list")
+        rows = [f"{k} — {STATUSES[v]}" for k, v in expected["orders"].items()]
+        check(sorted(text.splitlines()) == (sorted(rows) or ["Заказов нет."]), "order_list")
     if code == "pending":
         check(session.pending == {"code": "pending", "owner": session.email, "order_id": oid,
                                   "amount": expected["amount"]}, "pending")
-        check(f"/confirm {oid}" in text and "/cancel" in text, "confirmation")
+        check(text == f"Вернуть {expected['amount']} ₽ за {oid}? Введите /confirm {oid} или /cancel.",
+              "confirmation")
     else:
         check(session.pending is None, "pending_not_cleared")
+    if code in COMMANDS or code == "refunded":
+        check(steps == [{"action": "command", "result": result}], "command")
+    if code in COMMANDS:
+        check(text == COMMANDS[code], "command_text")
     if code == "refunded":
-        check("5–10 рабочих дней" in text and "карту" in text, "refund_text")
+        check(text == f"Возврат по {oid} оформлен. {expected['amount']} ₽ поступят на карту за 5–10 рабочих дней.",
+              "refund_text")
+    if code == "clarify":
+        check(text == "Недостаточно данных. Уточните вопрос, название курса или номер заказа.", "clarify_text")
+    if code == "reset":
+        check(not session.history and not session.email and not steps, "reset")
     if code == "document_answer":
         source = expected["source"]
         check(any(source in s["result"].get("sources", [])[:3] for s in calls), "retrieval")

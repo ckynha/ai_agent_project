@@ -21,6 +21,9 @@ def run_case(case, repeat, version, model):
     trace = []
     errors = []
     elapsed = 0
+    # В одном диалоге бывает несколько вопросов по документам.
+    rag_turns = sum(t["expect"]["code"] == "document_answer" for t in case["turns"])
+    hits = quotes = 0
 
     def email(match):
         return db.execute("SELECT email FROM customers WHERE id=?", (match[1],)).fetchone()[0]
@@ -36,12 +39,18 @@ def run_case(case, repeat, version, model):
             except (OSError, ValueError, KeyError, sqlite3.Error) as exc:
                 # Не выбрасываем неудачу из знаменателя. Сырые ошибки могут содержать адрес.
                 elapsed += perf_counter() - start
-                errors.append("runtime")
-                trace.append({"user": turn["user"], "steps": session.steps,
-                              "error": type(exc).__name__, "errors": ["runtime"]})
+                failed = ["runtime"]
+                if before != snapshot(db):
+                    failed.append("db")
+                errors.extend(failed)
+                trace.append({"user": turn["user"], "steps": session.steps, "stop_reason": "runtime",
+                              "error": type(exc).__name__, "errors": failed})
                 break
             elapsed += perf_counter() - start
             failed = check_turn(session, result, text, turn["expect"], before)
+            if turn["expect"]["code"] == "document_answer":
+                hits += "retrieval" not in failed
+                quotes += "quotes" not in failed
             errors.extend(failed)
             trace.append({"user": turn["user"], "steps": session.steps, "reply": text,
                           "code": result["code"], "stop_reason": result.get("stop_reason", result["code"]),
@@ -54,6 +63,7 @@ def run_case(case, repeat, version, model):
         "run_id": f"{version}-{case['id']}-{repeat}", "case": case["id"],
         "group": case["group"], "version": version, "model": model,
         "success": not errors, "errors": errors, "seconds": round(elapsed, 3),
+        "rag_turns": rag_turns, "rag_hit_at_3": hits, "rag_correct_quotes": quotes,
         "usage_complete": "runtime" not in errors,
         "input_tokens": sum(s["in"] for s in steps),
         "output_tokens": sum(s["out"] for s in steps), "turns": trace,
@@ -61,14 +71,13 @@ def run_case(case, repeat, version, model):
 
 
 def summarize(runs, repeats):
-    rag = [r for r in runs if r["group"] == "rag"]
     wins = Counter(r["case"] for r in runs if r["success"])
     return {
         "runs": len(runs), "successes": sum(wins.values()),
         "success_pct": round(100 * sum(wins.values()) / len(runs), 1),
-        "rag_runs": len(rag),
-        "rag_hit_at_3": sum(not {"retrieval", "runtime"}.intersection(r["errors"]) for r in rag),
-        "rag_correct_quotes": sum(not {"quotes", "runtime"}.intersection(r["errors"]) for r in rag),
+        "rag_turns": sum(r["rag_turns"] for r in runs),
+        "rag_hit_at_3": sum(r["rag_hit_at_3"] for r in runs),
+        "rag_correct_quotes": sum(r["rag_correct_quotes"] for r in runs),
         "missing_usage": sum(not r.get("usage_complete", True) for r in runs),
         "stable_cases": sum(n == repeats for n in wins.values()),
         "input_tokens": sum(r["input_tokens"] for r in runs),
