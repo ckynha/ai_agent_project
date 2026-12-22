@@ -108,3 +108,11 @@ class AgentTests(unittest.TestCase):
         self.chat.course = "SQL с нуля"
         self.chat.turn("/reset")
         self.assertIsNone(self.chat.course)
+
+    def test_explicit_course_change_excludes_old_quotes(self):
+        self.chat.history = [{"role": "assistant", "content": "Цена: 3900 ₽ [courses.md#SQL с нуля]"}]
+        self.chat.course = "SQL с нуля"
+        self.ask.side_effect = [step("search_docs"), step("cite", "1")]
+        self.chat.turn("А когда начинается курс «LLM-инженерия»?")
+        self.assertNotIn("SQL с нуля", str(self.ask.call_args_list))
+        self.assertEqual(self.chat.course, "LLM-инженерия")

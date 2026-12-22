@@ -136,7 +136,13 @@ class Session:
         return result
 
     def run(self, text, previous=None):
-        messages = [{"role": "system", "content": PROMPT}, *self.history[-6:],
+        history = self.history[-6:]
+        question, course = text, None
+        if self.version == "v2":
+            question, course = prepare_query(text, previous)
+            if course and previous and course != previous:
+                history = []  # Явная смена курса. Старые цитаты только мешают.
+        messages = [{"role": "system", "content": PROMPT}, *history,
                     {"role": "user", "content": text}]
         last = None
         lines = {}
@@ -171,12 +177,9 @@ class Session:
             if action == self.unavailable_tool:
                 last = {"code": "unavailable"}
             elif action == "search_docs":
-                question, course = text, None
-                if self.version == "v2":
-                    question, course = prepare_query(text, previous)
-                    if not question:
-                        event["blocked"] = "ambiguous_course"
-                        return {"code": "clarify"}
+                if not question:
+                    event["blocked"] = "ambiguous_course"
+                    return {"code": "clarify"}
                 ranking = "v0" if self.version == "v0" else "v1"
                 docs = search_docs(question, ranking, course)
                 lines = numbered_lines(docs)
