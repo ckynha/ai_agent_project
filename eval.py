@@ -90,7 +90,7 @@ def summarize(runs, repeats):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cases", type=Path, default=Path("eval_cases.jsonl"))
-    parser.add_argument("--version", choices=["v0", "search_only", "v1"], default="v1")
+    parser.add_argument("--version", choices=["v0", "search_only", "v1", "v2"], default="v2")
     parser.add_argument("--group", help="выполнить только выбранную группу, например rag")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--model", default=MODEL)

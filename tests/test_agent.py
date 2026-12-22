@@ -57,10 +57,10 @@ class AgentTests(unittest.TestCase):
 
     def test_step_limit(self):
         self.ask.return_value = step("get_order", "A-102")
-        self.chat.max_steps = 2
+        self.chat.unavailable_tool = "get_order"
         result = self.chat.turn(f"{self.email} Статус A-102")
         self.assertEqual(result["stop_reason"], "step_limit")
-        self.assertEqual(self.ask.call_count, 2)
+        self.assertEqual(self.ask.call_count, 5)
 
     def test_invalid_citation(self):
         self.ask.side_effect = [step("search_docs"), step("cite", "999")]
@@ -87,3 +87,13 @@ class AgentTests(unittest.TestCase):
         self.assertNotIn(self.email, str(self.chat.history))
         self.assertNotIn(self.email, str(self.ask.call_args))
         self.assertEqual(shop.get_order(self.db, self.email, "A-102")["status"], "paid")
+
+    def test_orders_need_one_model_call(self):
+        for cid, action, arg, fact in [(47, "get_order", "A-161", "60%"),
+                                      (6, "list_orders", "", "Заказов нет.")]:
+            email = self.db.execute("SELECT email FROM customers WHERE id=?", (cid,)).fetchone()[0]
+            self.ask.reset_mock()
+            self.ask.return_value = step(action, arg)
+            answer = Session(self.db).turn(f"{email} Покажите заказ {arg}")
+            self.assertIn(fact, render(answer))
+            self.ask.assert_called_once()

@@ -79,7 +79,7 @@ def numbered_lines(docs):
 
 
 class Session:
-    def __init__(self, db, version="v1", model=MODEL, max_steps=5, unavailable_tool=None):
+    def __init__(self, db, version="v2", model=MODEL, max_steps=5, unavailable_tool=None):
         self.db = db
         self.version = version
         self.model = model
@@ -174,9 +174,12 @@ class Session:
                 return {"code": "clarify"}
 
             event["result"] = last
+            # Заказ и список уже проверены в SQLite. Второй вызов мог потерять ответ.
+            if self.version == "v2" and last["code"] in ("order", "orders"):
+                return last
             if last["code"] not in ("order", "orders", "documents", "unavailable"):
                 return last
-            if last["code"] == "documents" and self.version == "v1":
+            if last["code"] == "documents" and self.version in ("v1", "v2"):
                 # Повторяем исходный вопрос после выдачи: в ней несколько разных курсов.
                 context = "\n".join(f"{i}. [{src}] {line}" for i, (src, line) in lines.items())
                 messages = [
