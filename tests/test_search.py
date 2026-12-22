@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from search import search_docs, sections, trigrams
+from search import COURSES, prepare_query, search_docs, sections, trigrams
 
 
 class SearchTests(unittest.TestCase):
@@ -42,3 +42,26 @@ class SearchTests(unittest.TestCase):
                     if turn["expect"]["source"] in [r["source"] for r in results]:
                         hits += 1
                 self.assertEqual(hits, expected)
+
+    def test_follow_up_never_returns_a_different_course(self):
+        for course in COURSES:
+            for question in ("А сколько он стоит?", "И какая у него цена?", "Кто преподаватель?"):
+                query, selected = prepare_query(question, course)
+                self.assertEqual(selected, course)
+                docs = search_docs(query, course=selected)
+                titles = {r["source"].split("#")[1] for r in docs}
+                self.assertEqual(titles & COURSES, {course})
+
+    def test_missing_ambiguous_or_new_course(self):
+        self.assertEqual(prepare_query("Сколько он стоит?"), ("", None))
+        self.assertEqual(prepare_query("Цена Python?", "SQL с нуля"), ("", None))
+        self.assertEqual(prepare_query("Сколько стоит курс о музыке?", "SQL с нуля"), ("", None))
+        self.assertEqual(prepare_query("Сколько стоит Git?", "SQL с нуля")[1], "Git для команды")
+        self.assertEqual(prepare_query("Как получить сертификат?", "SQL с нуля")[1], None)
+
+    def test_financial_synonyms(self):
+        for text in ["Когда вернут оплату?", "Когда зачислят средства?", "Срок поступления денег?"]:
+            query, _ = prepare_query(text)
+            self.assertEqual(search_docs(query)[0]["source"], "rules.md#Возврат")
+        other = "Когда меня зачислят на курс?"
+        self.assertEqual(prepare_query(other), (other, None))

@@ -97,3 +97,14 @@ class AgentTests(unittest.TestCase):
             answer = Session(self.db).turn(f"{email} Покажите заказ {arg}")
             self.assertIn(fact, render(answer))
             self.ask.assert_called_once()
+
+    def test_course_is_cleared_on_new_topic_and_reset(self):
+        self.ask.side_effect = [step("search_docs"), step("cite", "1"), step("redirect")]
+        reply = self.chat.turn("Когда стартует курс «SQL с нуля»?")
+        self.assertEqual(reply["code"], "document_answer")
+        self.assertEqual(self.chat.course, "SQL с нуля")
+        self.chat.turn("Как погода?")
+        self.assertIsNone(self.chat.course)
+        self.chat.course = "SQL с нуля"
+        self.chat.turn("/reset")
+        self.assertIsNone(self.chat.course)
