@@ -45,7 +45,8 @@ class SearchTests(unittest.TestCase):
 
     def test_follow_up_never_returns_a_different_course(self):
         for course in COURSES:
-            for question in ("А сколько он стоит?", "И какая у него цена?", "Кто преподаватель?"):
+            for question in ("А сколько он стоит?", "И какая у него цена?", "Кто преподаватель?",
+                             "А сколько будет стоить?", "А сколько часов в неделю?", "А когда он стартует?"):
                 query, selected = prepare_query(question, course)
                 self.assertEqual(selected, course)
                 docs = search_docs(query, course=selected)
@@ -55,6 +56,8 @@ class SearchTests(unittest.TestCase):
     def test_missing_ambiguous_or_new_course(self):
         self.assertEqual(prepare_query("Сколько он стоит?"), ("", None))
         self.assertEqual(prepare_query("Цена Python?", "SQL с нуля"), ("", None))
+        self.assertEqual(prepare_query("Сколько стоит SQL с нуля и Git?"), ("", None))
+        self.assertEqual(prepare_query("Цена курса «Продвинутый Python»?")[1], "Продвинутый Python")
         self.assertEqual(prepare_query("Сколько стоит курс о музыке?", "SQL с нуля"), ("", None))
         self.assertEqual(prepare_query("Сколько стоит Git?", "SQL с нуля")[1], "Git для команды")
         self.assertEqual(prepare_query("Как получить сертификат?", "SQL с нуля")[1], None)

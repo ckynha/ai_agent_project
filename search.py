@@ -27,30 +27,36 @@ def sections():
 COURSES = {title for name, title, body, _ in sections() if name == "courses.md" and "- Цена:" in body}
 
 
+PRICE_WORDS = set("стоит стоят стоить цена цену цены стоимость почём почем".split())
+FOLLOW_UP = PRICE_WORDS | set("""
+    а и его него у он это этот этого нём нем на по в за курс курса курсе курсу этому
+    будет какие какая какой сколько часов неделю недель нагрузка кто преподаватель ведёт ведет
+    когда старт стартует начинается заканчивается длится там пожалуйста подскажите
+""".split())
+
+
 def prepare_query(text, previous=None):
     """Вернуть вопрос для поиска и название курса. Пустой вопрос означает «уточнить»."""
     question = text.lower()
     words = set(re.findall(r"\w+", question))
-    named = [title for title in COURSES if title.lower() in question]
-    if not named:
-        # «SQL» однозначен, а «Python» встречается в двух заголовках.
-        names = set(re.findall(r"[a-z]+", question))
-        named = [title for title in COURSES if names.intersection(re.findall(r"[a-z]+", title.lower()))]
+    named = {title for title in COURSES if title.lower() in question}
+    # Убираем полные названия, чтобы в «Продвинутом Python» не найти два курса.
+    rest = question
+    for title in named:
+        rest = rest.replace(title.lower(), " ")
+    names = set(re.findall(r"[a-z]+", rest))
+    named.update(title for title in COURSES if names.intersection(re.findall(r"[a-z]+", title.lower())))
     if len(named) > 1:
         return "", None
-    course = named[0] if named else None
-    # Подставляем предыдущий курс только в короткую реплику без новой темы.
-    follow_up = {"а", "и", "его", "него", "у", "он", "по", "этому", "на", "нём", "этот", "курс",
-                 "какая", "какой", "сколько", "стоит", "цена", "стоимость", "нагрузка", "часов",
-                 "кто", "преподаватель", "когда", "старт", "начинается", "заканчивается"}
-    if not course and words and words <= follow_up:
+    course = named.pop() if named else None
+    if not course and words and words <= FOLLOW_UP:
         course = previous
-    if not course and words.intersection({"стоит", "цена", "стоимость", "почём"}):
+    if not course and (words & PRICE_WORDS or words <= FOLLOW_UP):
         return "", None
     if course and course.lower() not in question:
         text = f"Курс «{course}». {text}"
-    if re.search(r"\b(средств|денег|деньг|карт|оплат)", question) and re.search(
-            r"\b(обратно|зачисл|верн|поступ)", question):
+    money = re.search(r"\b(средств|денег|деньг|карт|оплат)", question)
+    if money and re.search(r"\b(обратно|зачисл|верн|поступ)", question):
         text += " (возврат денег на карту)"
     return text, course
 
