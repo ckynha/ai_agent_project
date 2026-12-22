@@ -1,0 +1,10 @@
+{
+  "runs": 72,
+  "successes": 59,
+  "success_pct": 81.9,
+  "stable_cases": 19,
+  "input_tokens": 40134,
+  "output_tokens": 2798,
+  "median_seconds": 0.958,
+  "total_seconds": 197.325
+}
