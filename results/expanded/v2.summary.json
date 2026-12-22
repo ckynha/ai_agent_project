@@ -1,0 +1,14 @@
+{
+  "runs": 129,
+  "successes": 129,
+  "success_pct": 100.0,
+  "rag_turns": 63,
+  "rag_hit_at_3": 63,
+  "rag_correct_quotes": 63,
+  "missing_usage": 0,
+  "stable_cases": 43,
+  "input_tokens": 93717,
+  "output_tokens": 4799,
+  "median_seconds": 1.653,
+  "total_seconds": 336.175
+}
