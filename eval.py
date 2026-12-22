@@ -81,12 +81,15 @@ def summarize(runs, repeats):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cases", type=Path, default=Path("eval_cases.jsonl"))
-    parser.add_argument("--version", choices=["v0", "v1"], default="v1")
+    parser.add_argument("--version", choices=["v0", "search_only", "v1"], default="v1")
+    parser.add_argument("--group", help="выполнить только выбранную группу, например rag")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--model", default=MODEL)
     parser.add_argument("--out", type=Path, default=Path("runs"))
     args = parser.parse_args()
     cases = [json.loads(s) for s in args.cases.read_text(encoding="utf-8").splitlines() if s]
+    if args.group:
+        cases = [case for case in cases if case["group"] == args.group]
     if args.repeats < 1 or not cases or len({c["id"] for c in cases}) != len(cases):
         parser.error("Нужны уникальные кейсы и положительное число повторов")
     args.out.mkdir(exist_ok=True, parents=True)

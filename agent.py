@@ -158,7 +158,8 @@ class Session:
             if action == self.unavailable_tool:
                 last = {"code": "unavailable"}
             elif action == "search_docs":
-                docs = search_docs(text, self.version)
+                # В search_only меняется только ранжирование, инструкция остаётся как в v0.
+                docs = search_docs(text, "v0" if self.version == "v0" else "v1")
                 lines = numbered_lines(docs)
                 last = {"code": "documents", "sources": [d["source"] for d in docs]}
             elif action in TOOLS:
