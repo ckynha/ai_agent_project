@@ -42,3 +42,13 @@ class ModelTests(unittest.TestCase):
             self.assertIn("Изменений нет", render(result))
             self.assertNotIn("result", chat.steps[0])
             self.assertIsNone(chat.pending)
+
+    @patch("model.urlopen")
+    def test_partial_usage_does_not_stop_eval(self, request):
+        case = {"id": "T", "group": "orders",
+                "turns": [{"user": "Показать заказ", "expect": {"code": "need_email", "db": "unchanged"}}]}
+        request.return_value = io.BytesIO(b'{"done_reason":"length","eval_count":96,"prompt_eval_count":null}')
+        run = run_case(case, 1, "v2", "test")
+        self.assertFalse(run["usage_complete"])
+        self.assertEqual(run["output_tokens"], 96)
+        self.assertEqual(run["turns"][0]["stop_reason"], "length")

@@ -27,9 +27,15 @@ def ask(messages, model=MODEL):
     request = Request(URL, json.dumps(payload, ensure_ascii=False).encode(),
                       {"Content-Type": "application/json"})
     with urlopen(request, timeout=120) as response:
-        result = json.load(response)
+        try:
+            result = json.load(response)
+        except ValueError:
+            return {"action": "invalid", "reason": "invalid_json"}, None, None
+    if not isinstance(result, dict):
+        return {"action": "invalid", "reason": "invalid_json"}, None, None
     # Даже прерванная генерация расходует токены.
-    tin, tout = result["prompt_eval_count"], result["eval_count"]
+    tin = result.get("prompt_eval_count")
+    tout = result.get("eval_count")
     if result.get("done_reason") == "length":
         return {"action": "invalid", "reason": "length"}, tin, tout
     try:

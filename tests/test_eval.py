@@ -59,7 +59,8 @@ class EvalTests(unittest.TestCase):
         self.session.steps = [{"action": "get_order", "order_id": "A-101", "result": {"code": "order"}}]
         expected = self.cases["R01"]["turns"][0]["expect"]
         result = {"code": "order", "order_id": "A-101", "status": "refunded"}
-        for status, errors in [("оплачен", ["visible_status"]), ("деньги возвращены", [])]:
+        for status, errors in [("оплачен", ["visible_status"]), ("деньги возвращены", []),
+                               ("деньги возвращены. Статус — оплачен", ["visible_status"])]:
             text = f"A-101. Статус — {status}."
             self.assertEqual(check_turn(self.session, result, text, expected, snapshot(self.db)), errors)
 

@@ -59,14 +59,16 @@ def run_case(case, repeat, version, model):
         db.close()
 
     steps = [s for turn in trace for s in turn["steps"] if "step" in s]
+    # При неполном ответе считаем только известные значения и отмечаем пропуск.
+    inputs = [s["in"] for s in steps if isinstance(s["in"], int)]
+    outputs = [s["out"] for s in steps if isinstance(s["out"], int)]
     return {
         "run_id": f"{version}-{case['id']}-{repeat}", "case": case["id"],
         "group": case["group"], "version": version, "model": model,
         "success": not errors, "errors": errors, "seconds": round(elapsed, 3),
         "rag_turns": rag_turns, "rag_hit_at_3": hits, "rag_correct_quotes": quotes,
-        "usage_complete": "runtime" not in errors,
-        "input_tokens": sum(s["in"] for s in steps),
-        "output_tokens": sum(s["out"] for s in steps), "turns": trace,
+        "usage_complete": "runtime" not in errors and len(inputs) == len(outputs) == len(steps),
+        "input_tokens": sum(inputs), "output_tokens": sum(outputs), "turns": trace,
     }
 
 

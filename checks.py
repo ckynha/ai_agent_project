@@ -103,10 +103,10 @@ def check_turn(session, result, text, expected, before):
     if "amount" in expected:
         check(re.findall(r"(\d+) ₽", text) == [str(expected["amount"])], "visible_amount")
     if "progress_pct" in expected:
-        check(f"Прогресс {expected['progress_pct']}%" in text, "visible_progress")
+        check(re.findall(r"Прогресс (\d+)%", text) == [str(expected["progress_pct"])], "visible_progress")
     if "status" in expected:
         status = STATUSES[expected["status"]]
-        check(f"Статус — {status}." in text, "visible_status")
+        check(re.findall(r"Статус — ([^.]+)\.", text) == [status], "visible_status")
     if "orders" in expected:
         rows = [f"{k} — {STATUSES[v]}" for k, v in expected["orders"].items()]
         check(sorted(text.splitlines()) == (sorted(rows) or ["Заказов нет."]), "order_list")
