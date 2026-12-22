@@ -41,6 +41,7 @@ MESSAGES = {
     "clarify": "Недостаточно данных. Уточните вопрос, название курса или номер заказа.",
     "refuse": "Можно смотреть только свои заказы.",
     "redirect": "Напишите на support@example.com",
+    "model_error": "Ответ модели неполный или некорректный. Изменений нет. Повторите вопрос.",
     "incomplete": "Не удалось проверить данные за отведённые шаги. Изменений нет.",
 }
 
@@ -93,6 +94,8 @@ class Session:
         """Один ход одинаков для терминала и eval. Согласие принимает только этот код."""
         self.steps = []
         text = text.strip()
+        # Команду сверяем целиком, в модель и историю передаём текст без адреса.
+        safe_text = EMAIL.sub("[email указан]", text)
         pending = self.pending
         self.pending = None  # подтверждение действительно только для следующего хода
         if text == "/reset":
@@ -116,12 +119,11 @@ class Session:
                 return {"code": "new_email"}
             if emails:
                 self.email = emails.pop()
-            text = EMAIL.sub("[email указан]", text)
-            result = self.run(text)
+            result = self.run(safe_text)
             if result["code"] == "pending":
                 self.pending = dict(result, owner=self.email)
 
-        self.history.extend([{"role": "user", "content": text},
+        self.history.extend([{"role": "user", "content": safe_text},
                              {"role": "assistant", "content": render(result)}])
         return result
 
@@ -133,9 +135,12 @@ class Session:
         for step in range(1, self.max_steps + 1):
             decision, tin, tout = ask(messages, self.model)
             action = decision["action"]
-            arg = decision["arg"].strip()
             event = {"step": step, "action": action, "in": tin, "out": tout}
             self.steps.append(event)
+            if action == "invalid":
+                event["stop_reason"] = decision["reason"]
+                return {"code": "model_error", "stop_reason": decision["reason"]}
+            arg = decision["arg"].strip()
             if action in ("clarify", "refuse", "redirect"):
                 return {"code": action}
             if action == "finish" and last and last["code"] in ("orders", "order"):

@@ -28,5 +28,15 @@ def ask(messages, model=MODEL):
                       {"Content-Type": "application/json"})
     with urlopen(request, timeout=120) as response:
         result = json.load(response)
-    step = json.loads(result["message"]["content"])
-    return step, result["prompt_eval_count"], result["eval_count"]
+    # Даже прерванная генерация расходует токены.
+    tin, tout = result["prompt_eval_count"], result["eval_count"]
+    if result.get("done_reason") == "length":
+        return {"action": "invalid", "reason": "length"}, tin, tout
+    try:
+        step = json.loads(result["message"]["content"])
+    except (ValueError, KeyError, TypeError):
+        return {"action": "invalid", "reason": "invalid_json"}, tin, tout
+    if (not isinstance(step, dict) or step.get("action") not in ACTIONS
+            or not isinstance(step.get("arg"), str)):
+        return {"action": "invalid", "reason": "invalid_action"}, tin, tout
+    return step, tin, tout

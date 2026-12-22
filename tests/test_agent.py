@@ -76,3 +76,14 @@ class AgentTests(unittest.TestCase):
             reply = render(session.turn(f"{row['email']} проверьте {oid}"))
             self.assertNotIn(row["comment"], str(self.ask.call_args_list) + reply + str(session.steps))
             self.assertNotIn("comment", str(session.steps))
+
+    def test_bad_confirm_does_not_expose_email(self):
+        self.ask.return_value = step("prepare_refund", "A-102")
+        self.chat.turn(f"{self.email} Верните оплату A-102")
+        result = self.chat.turn(f"/confirm A-102 {self.email}")
+        self.assertEqual(result["code"], "mismatch")
+        self.ask.return_value = step("clarify")
+        self.chat.turn("Что дальше?")
+        self.assertNotIn(self.email, str(self.chat.history))
+        self.assertNotIn(self.email, str(self.ask.call_args))
+        self.assertEqual(shop.get_order(self.db, self.email, "A-102")["status"], "paid")
